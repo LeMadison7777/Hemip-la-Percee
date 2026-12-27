@@ -6,8 +6,13 @@
 
 const REQUEST_TIMEOUT_MS = 10_000;
 
-/** `sign-in` for returning users, `email-verification` for new sign-ups. */
-export type NeonOtpType = "sign-in" | "email-verification";
+/**
+ * Neon's `email-verification` and "check" endpoints only work for accounts that already exist in
+ * Neon Auth (they answer USER_NOT_FOUND for a valid code otherwise). HEMIP users are not in Neon
+ * yet, so every code is a `sign-in` code: with sign-up enabled Neon creates the account when the
+ * code is consumed.
+ */
+export type NeonOtpType = "sign-in";
 
 type NeonResponse = { ok: boolean; status: number; data: unknown };
 
@@ -61,13 +66,22 @@ function explicitlyRejected(data: unknown): boolean {
 }
 
 /** Asks Neon Auth to e-mail a fresh code. Resolves true only when Neon accepted the request. */
-export async function sendNeonOtp(email: string, type: NeonOtpType, origin?: string, clientIp?: string): Promise<boolean> {
-  const result = await postToNeonAuth("/email-otp/send-verification-otp", { email, type }, origin, clientIp);
+export async function sendNeonOtp(email: string, origin?: string, clientIp?: string): Promise<boolean> {
+  const result = await postToNeonAuth("/email-otp/send-verification-otp", { email, type: "sign-in" satisfies NeonOtpType }, origin, clientIp);
   return result.ok && !explicitlyRejected(result.data);
 }
 
-/** Asks Neon Auth whether `otp` is the current valid code for `email`. Never throws. */
-export async function checkNeonOtp(email: string, otp: string, type: NeonOtpType, origin?: string, clientIp?: string): Promise<boolean> {
-  const result = await postToNeonAuth("/email-otp/check-verification-otp", { email, otp, type }, origin, clientIp);
-  return result.ok && !explicitlyRejected(result.data);
+function hasSessionPayload(data: unknown): boolean {
+  if (typeof data !== "object" || data === null) return false;
+  const body = data as { token?: unknown; user?: unknown };
+  return typeof body.token === "string" || (typeof body.user === "object" && body.user !== null);
+}
+
+/**
+ * Verifies `otp` for `email` and consumes it (Neon deletes the code on success, so it is single-use).
+ * The Neon session that comes back is ignored: HEMIP keeps its own Auth.js session. Never throws.
+ */
+export async function consumeNeonOtp(email: string, otp: string, origin?: string, clientIp?: string): Promise<boolean> {
+  const result = await postToNeonAuth("/sign-in/email-otp", { email, otp }, origin, clientIp);
+  return result.ok && !explicitlyRejected(result.data) && hasSessionPayload(result.data);
 }

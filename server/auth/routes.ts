@@ -5,7 +5,7 @@ import { prisma } from "../prisma.js";
 import { authConfig } from "./config.js";
 import { normalizeEmail, RATE_WINDOW_SECONDS } from "./otp-core.js";
 import { neonOtpConfigured, sendNeonOtp } from "./neon-otp.js";
-import { neonTypeForPurpose, type OtpPurpose } from "./neon-otp-verify.js";
+import type { OtpPurpose } from "./neon-otp-verify.js";
 import { resolveAuthSecret } from "./secret.js";
 import { hashPassword, verifyPassword } from "./password.js";
 import { allowAuthRequest } from "./rate-limit.js";
@@ -60,7 +60,7 @@ function requestOrigin(req: Request): string | undefined {
 async function issueOtp(email: string, purpose: OtpPurpose, req: Request, limitsChecked = false): Promise<{ challengeId: string | null; limited: boolean }> {
   const clientIp = req.ip || "unknown";
   if (!limitsChecked && !await allowAuthRequest(email, clientIp)) return { challengeId: null, limited: true };
-  const sent = await sendNeonOtp(email, neonTypeForPurpose(purpose), requestOrigin(req), clientIp);
+  const sent = await sendNeonOtp(email, requestOrigin(req), clientIp);
   return { challengeId: sent ? randomUUID() : null, limited: false };
 }
 
