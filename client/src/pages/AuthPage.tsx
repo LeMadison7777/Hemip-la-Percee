@@ -19,6 +19,13 @@ function destination(user: AuthUser): string {
   return "/";
 }
 
+// fetch() rejette avec une TypeError quand le reseau echoue (hors ligne, DNS, coupure):
+// le navigateur dit alors "Failed to fetch", incomprehensible pour un utilisateur.
+function errorText(cause: unknown, fallback: string) {
+  if (cause instanceof TypeError) return "Connexion au serveur impossible. Vérifiez votre connexion Internet, puis réessayez dans un instant.";
+  return cause instanceof Error ? cause.message : fallback;
+}
+
 async function finishAuth(providerId: string, credentials: Record<string, string>): Promise<AuthUser> {
   const csrfResponse = await fetch("/auth/csrf", { credentials: "same-origin", cache: "no-store" });
   if (!csrfResponse.ok) throw new Error("La vérification de sécurité a échoué.");
@@ -116,7 +123,7 @@ export default function AuthPage({ initialMode = "signin" }: { initialMode?: "si
       if (mode === "signin") setPassword("");
       setMessage(result.message ?? "Vérifiez votre boîte e-mail.");
     } catch (cause) {
-      setMessage(cause instanceof Error ? cause.message : "Le service de connexion est momentanément indisponible.");
+      setMessage(errorText(cause, "Le service de connexion est momentanément indisponible."));
     } finally {
       setBusy(false);
     }
@@ -134,7 +141,7 @@ export default function AuthPage({ initialMode = "signin" }: { initialMode?: "si
       const user = await finishAuth(mode === "signup" ? "hemip-signup-otp" : "hemip-otp", { email, code });
       setLocation(destination(user));
     } catch (cause) {
-      setMessage(cause instanceof Error ? cause.message : "Le code n’a pas pu être vérifié.");
+      setMessage(errorText(cause, "Le code n’a pas pu être vérifié."));
     } finally {
       setBusy(false);
     }
@@ -247,7 +254,7 @@ export function AccountCompletePage() {
       const session = await fetch("/api/auth/session", { credentials: "same-origin", cache: "no-store" }).then(item => item.json());
       setLocation(destination(session.user as AuthUser));
     } catch (cause) {
-      setMessage(cause instanceof Error ? cause.message : "Le profil n’a pas pu être enregistré.");
+      setMessage(errorText(cause, "Le profil n’a pas pu être enregistré."));
     } finally {
       setBusy(false);
     }
