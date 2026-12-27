@@ -234,8 +234,8 @@ function FormationsPage() {
           ))}
         </div>
         <div className="training-options">
-          <section><span className="eyebrow">MASTER PROFESSIONNEL · 15 MOIS</span><h2>Approfondir son parcours.</h2><p>La présentation de HEMIP indique un Master professionnel de 15 mois en partenariat avec ENSI, au Maroc.</p></section>
-          <section><span className="eyebrow">FORMATIONS MODULAIRES CERTIFIÉES</span><h2>Des formats courts et ciblés.</h2><p>Ces formations de courte durée couvrent aussi l’informatique, la gestion et l’administration, le raffinage et la pétrochimie, ainsi que les énergies renouvelables.</p><ul className="module-tags">{["Intelligence artificielle", "Ingénierie QHSE", "Logistique", "Gestion des ressources humaines", "Cybersécurité", "Gouvernance des systèmes informatiques", "Développement Web Full Stack & DevOps", "Finance, audit & contrôle de gestion"].map(item => <li key={item}>{item}</li>)}</ul></section>
+          <section><h2>Master professionnel, 15 mois</h2><p>La présentation de HEMIP indique un Master professionnel de 15 mois en partenariat avec ENSI, au Maroc.</p></section>
+          <section><h2>Formations modulaires certifiées</h2><p>Des formats courts et ciblés : ces formations de courte durée couvrent aussi l’informatique, la gestion et l’administration, le raffinage et la pétrochimie, ainsi que les énergies renouvelables.</p><ul className="module-tags">{["Intelligence artificielle", "Ingénierie QHSE", "Logistique", "Gestion des ressources humaines", "Cybersécurité", "Gouvernance des systèmes informatiques", "Développement Web Full Stack & DevOps", "Finance, audit & contrôle de gestion"].map(item => <li key={item}>{item}</li>)}</ul></section>
         </div>
         <div className="notice-card"><ShieldCheck size={21} /><div><strong>Un projet de formation en tête ?</strong><p>Notre équipe vous guide dans le choix d’un parcours et la constitution de votre dossier.</p></div><Link className="button button--primary" href="/contact">Poser une question <ArrowRight size={15} /></Link></div>
       </div>
