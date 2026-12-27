@@ -26,6 +26,26 @@ function errorText(cause: unknown, fallback: string) {
   return cause instanceof Error ? cause.message : fallback;
 }
 
+// Auth.js v5 refuse GET /auth/signin/<provider> ("UnknownAction" puis page "Erreur serveur"):
+// la connexion OAuth doit etre un POST avec jeton CSRF. On fabrique donc un formulaire et on l'envoie.
+async function startGoogleSignIn() {
+  const response = await fetch("/auth/csrf", { credentials: "same-origin", cache: "no-store" });
+  if (!response.ok) throw new Error("La vérification de sécurité a échoué.");
+  const { csrfToken } = await response.json() as { csrfToken: string };
+  const form = document.createElement("form");
+  form.method = "POST";
+  form.action = "/auth/signin/google";
+  for (const [name, value] of Object.entries({ csrfToken, callbackUrl: "/auth" })) {
+    const input = document.createElement("input");
+    input.type = "hidden";
+    input.name = name;
+    input.value = value;
+    form.appendChild(input);
+  }
+  document.body.appendChild(form);
+  form.submit();
+}
+
 async function finishAuth(providerId: string, credentials: Record<string, string>): Promise<AuthUser> {
   const csrfResponse = await fetch("/auth/csrf", { credentials: "same-origin", cache: "no-store" });
   if (!csrfResponse.ok) throw new Error("La vérification de sécurité a échoué.");
@@ -177,7 +197,14 @@ export default function AuthPage({ initialMode = "signin" }: { initialMode?: "si
           <button type="button" className={method === "password" ? "active" : ""} onClick={() => { setMethod("password"); setMessage(""); setShowPassword(false); }}>E-mail et mot de passe</button>
           <button type="button" className={method === "otp" ? "active" : ""} onClick={() => { setMethod("otp"); setMessage(""); setShowPassword(false); }}>Code e-mail seul</button>
         </div>
-        {googleEnabled && <a className="auth-google-button" href="/auth/signin/google?callbackUrl=%2Fauth"><span>G</span> Se connecter avec Google</a>}
+        {googleEnabled && <button type="button" className="auth-google-button" disabled={busy} onClick={() => {
+          setMessage("");
+          setBusy(true);
+          startGoogleSignIn().catch(cause => {
+            setMessage(errorText(cause, "La connexion avec Google est momentanément indisponible."));
+            setBusy(false);
+          });
+        }}><span>G</span> Se connecter avec Google</button>}
       </>}
 
       {phase === "form" ? <form onSubmit={requestCode} className="auth-form">
