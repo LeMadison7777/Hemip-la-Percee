@@ -1,14 +1,7 @@
 import "dotenv/config";
-import express from "express";
 import { createServer } from "node:http";
 import net from "node:net";
-import { registerAuthRoutes } from "../auth/routes";
-import { registerSupabaseStorageRoutes } from "../storage/routes";
-import { registerCommunityRoutes } from "../community/routes";
-import { registerAdminAccountRoutes } from "../admin/account-routes";
-import { registerAcademicRoutes } from "../academics/routes";
-import { registerFinanceRoutes } from "../admin/finance-routes";
-import { prisma } from "../prisma";
+import { createApp } from "../app";
 import { serveStatic, setupVite } from "./vite";
 
 function isPortAvailable(port: number): Promise<boolean> {
@@ -27,30 +20,8 @@ async function findAvailablePort(startPort: number): Promise<number> {
 }
 
 async function startServer(): Promise<void> {
-  const app = express();
-  app.set("trust proxy", 1);
+  const app = createApp();
   const server = createServer(app);
-
-  app.get(["/healthz", "/api/health"], (_req, res) => {
-    res.status(200).json({ status: "ok" });
-  });
-  app.get("/readyz", async (_req, res) => {
-    try {
-      await prisma.$queryRaw`SELECT 1`;
-      res.status(200).json({ status: "ready" });
-    } catch {
-      res.status(503).json({ status: "not-ready" });
-    }
-  });
-
-  app.use(express.json({ limit: "1mb" }));
-  app.use(express.urlencoded({ limit: "1mb", extended: true }));
-  registerAuthRoutes(app);
-  registerSupabaseStorageRoutes(app);
-  registerCommunityRoutes(app);
-  registerAdminAccountRoutes(app);
-  registerAcademicRoutes(app);
-  registerFinanceRoutes(app);
 
   if (process.env.NODE_ENV === "production") {
     serveStatic(app);

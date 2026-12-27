@@ -1,5 +1,13 @@
 {
+  "installCommand": "pnpm install --frozen-lockfile && NEON_DATABASE_URL=\"${NEON_DATABASE_URL:-postgresql://build:build@127.0.0.1:5432/hemip?sslmode=require}\" NEON_DIRECT_URL=\"${NEON_DIRECT_URL:-postgresql://build:build@127.0.0.1:5432/hemip?sslmode=require}\" pnpm prisma:generate",
+  "functions": {
+    "api/index.ts": { "maxDuration": 30 }
+  },
   "rewrites": [
+    { "source": "/api/:path*", "destination": "/api" },
+    { "source": "/auth/:path+", "destination": "/api" },
+    { "source": "/healthz", "destination": "/api" },
+    { "source": "/readyz", "destination": "/api" },
     { "source": "/((?!api/|media/|assets/|icons/|images/|templates/).*)", "destination": "/index.html" }
   ]
 }
