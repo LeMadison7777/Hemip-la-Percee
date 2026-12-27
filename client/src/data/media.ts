@@ -381,7 +381,7 @@ export const media: HemipMedia[] = [
     "page": 35,
     "category": "Identité HEMIP",
     "title": "Identité HEMIP · 35",
-    "alt": "Logo officiel de la Haute École de Management et d’Ingénierie — La Percée",
+    "alt": "Logo officiel de la Haute École de Management et d’Ingénierie La Percée",
     "width": 260,
     "height": 284,
     "local": "/media/hero/album-35.webp",

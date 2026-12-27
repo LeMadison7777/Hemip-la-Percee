@@ -1,6 +1,6 @@
 import { useEffect, useState, type FormEvent } from "react";
 import { Link } from "wouter";
-import { ArrowRight, Heart, MessageSquareQuote, ShieldCheck, Sparkles } from "lucide-react";
+import { ArrowRight, Heart, MessageSquareQuote, ShieldCheck } from "lucide-react";
 import { useAuth } from "@/_core/hooks/useAuth";
 
 type Testimonial = {
@@ -133,7 +133,7 @@ export default function TestimonialsPage() {
         <section className="community-stories" aria-labelledby="testimonials-heading">
           <div className="community-list-heading"><div><span className="eyebrow"><i /> PAROLES D’ÉTUDIANTS</span><h2 id="testimonials-heading">Leurs témoignages</h2></div><span className="community-count">{items.length}</span></div>
           {loading ? <p className="community-empty" role="status">Chargement des témoignages…</p> : error ? <div className="community-empty community-error" role="alert">{error}<button className="text-button" onClick={() => void refresh()}>Réessayer</button></div> : items.length === 0 ? (
-            <div className="community-empty"><Sparkles size={21} /><strong>Aucun témoignage publié pour le moment.</strong><p>Quand les premiers témoignages auront été partagés et validés, ils apparaîtront ici.</p></div>
+            <div className="community-empty"><MessageSquareQuote size={21} /><strong>Aucun témoignage publié pour le moment.</strong><p>Quand les premiers témoignages auront été partagés et validés, ils apparaîtront ici.</p></div>
           ) : (
             <div className="community-testimonial-list">
               {items.map(item => (

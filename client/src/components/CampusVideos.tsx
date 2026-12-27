@@ -98,10 +98,10 @@ export default function CampusVideos() {
           </button>
         </div>
 
-        <div className="campus-video-list-heading"><div><span className="album-eyebrow"><i /> {shorts.length} VIDÉOS VERTICALES</span><h3>Les Shorts HEMIP</h3></div><span>01 — {String(shorts.length).padStart(2, "0")}</span></div>
+        <div className="campus-video-list-heading"><div><span className="album-eyebrow"><i /> {shorts.length} VIDÉOS VERTICALES</span><h3>Les Shorts HEMIP</h3></div><span>01 / {String(shorts.length).padStart(2, "0")}</span></div>
         <div className="campus-video-grid campus-video-grid--shorts">{shorts.map((video, index) => renderCard(video, index + 1))}</div>
 
-        <div className="campus-video-list-heading campus-video-list-heading--films"><div><span className="album-eyebrow"><i /> FORMATS CLASSIQUES</span><h3>La vie de l’école</h3></div><span>{String(shorts.length + 1).padStart(2, "0")} — {String(campusVideos.length).padStart(2, "0")}</span></div>
+        <div className="campus-video-list-heading campus-video-list-heading--films"><div><span className="album-eyebrow"><i /> FORMATS CLASSIQUES</span><h3>La vie de l’école</h3></div><span>{String(shorts.length + 1).padStart(2, "0")} / {String(campusVideos.length).padStart(2, "0")}</span></div>
         <div className="campus-video-grid campus-video-grid--films">{films.map((video, index) => renderCard(video, shorts.length + index + 1))}</div>
       </div>
 
