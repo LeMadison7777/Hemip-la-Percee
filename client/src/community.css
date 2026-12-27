@@ -40,7 +40,7 @@
 .community-testimonial-footer > div { display: grid; gap: 4px; }
 .community-testimonial-footer strong { color: #33434a; font-size: 15px; }
 .community-testimonial-footer time { color: #879297; font-size: 14px; }
-.community-like { display: inline-flex; min-width: 50px; min-height: 34px; align-items: center; justify-content: center; gap: 6px; border: 1px solid #e5e9ea; border-radius: 20px; background: #fff; color: #748187; font-size: 15px; cursor: pointer; transition: .18s ease; }
+.community-like { display: inline-flex; min-width: 50px; min-height: 34px; align-items: center; justify-content: center; gap: 6px; border: 1px solid #e5e9ea; border-radius: 20px; background: #fff; color: #748187; font-size: 15px; cursor: pointer; transition: 180ms ease; }
 .community-like:hover,.community-like--active { border-color: #efc9c8; background: #fff6f5; color: #c03e3a; }
 .community-empty { display: flex; flex-direction: column; align-items: center; gap: 10px; padding: 38px 22px; border: 1px dashed #d7e0e1; border-radius: 7px; background: #fff; color: #748187; text-align: center; font-size: 15px; }
 .community-empty > svg { color: #53a0b7; }

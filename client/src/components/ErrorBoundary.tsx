@@ -1,62 +1,38 @@
-import { cn } from "@/lib/utils";
-import { AlertTriangle, RotateCcw } from "lucide-react";
-import { Component, ReactNode } from "react";
+import React, { Component, type ReactNode } from "react";
 
-interface Props {
-  children: ReactNode;
+// Ecran de secours affiche si l'application plante au rendu: sans lui, le visiteur verrait une page blanche.
+// Aucune trace technique n'est montree (elle va dans la console pour le debogage).
+export function ErrorFallback() {
+  return (
+    <div className="page-wrap" role="alert">
+      <div className="container not-found">
+        <span className="eyebrow"><i /> OUPS</span>
+        <h1>Quelque chose<br />s’est <em>mal passé.</em></h1>
+        <p>La page n’a pas pu s’afficher. Rechargez-la; si le problème continue, revenez à l’accueil ou contactez HEMIP.</p>
+        <div className="hero-actions">
+          <button type="button" className="button button--primary" onClick={() => window.location.reload()}>Recharger la page</button>
+          <a className="button button--outline" href="/">Retour à l’accueil</a>
+        </div>
+      </div>
+    </div>
+  );
 }
 
-interface State {
-  hasError: boolean;
-  error: Error | null;
-}
+type Props = { children: ReactNode };
+type State = { hasError: boolean };
 
-class ErrorBoundary extends Component<Props, State> {
-  constructor(props: Props) {
-    super(props);
-    this.state = { hasError: false, error: null };
+export default class ErrorBoundary extends Component<Props, State> {
+  state: State = { hasError: false };
+
+  static getDerivedStateFromError(): State {
+    return { hasError: true };
   }
 
-  static getDerivedStateFromError(error: Error): State {
-    return { hasError: true, error };
+  componentDidCatch(error: Error) {
+    console.error("[HEMIP] Erreur d'affichage:", error);
   }
 
   render() {
-    if (this.state.hasError) {
-      return (
-        <div className="flex items-center justify-center min-h-screen p-8 bg-background">
-          <div className="flex flex-col items-center w-full max-w-2xl p-8">
-            <AlertTriangle
-              size={48}
-              className="text-destructive mb-6 flex-shrink-0"
-            />
-
-            <h2 className="text-xl mb-4">An unexpected error occurred.</h2>
-
-            <div className="p-4 w-full rounded bg-muted overflow-auto mb-6">
-              <pre className="text-sm text-muted-foreground whitespace-break-spaces">
-                {this.state.error?.stack}
-              </pre>
-            </div>
-
-            <button
-              onClick={() => window.location.reload()}
-              className={cn(
-                "flex items-center gap-2 px-4 py-2 rounded-lg",
-                "bg-primary text-primary-foreground",
-                "hover:opacity-90 cursor-pointer"
-              )}
-            >
-              <RotateCcw size={16} />
-              Reload Page
-            </button>
-          </div>
-        </div>
-      );
-    }
-
-    return this.props.children;
+    return this.state.hasError ? <ErrorFallback /> : this.props.children;
   }
 }
-
-export default ErrorBoundary;
