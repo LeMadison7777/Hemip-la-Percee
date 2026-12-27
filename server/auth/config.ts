@@ -1,17 +1,24 @@
 import { PrismaAdapter } from "@auth/prisma-adapter";
 import Credentials from "@auth/express/providers/credentials";
 import Google from "@auth/express/providers/google";
-import type { ExpressAuthConfig } from "@auth/express";
+import { CredentialsSignin, type ExpressAuthConfig } from "@auth/express";
 import { prisma } from "../prisma.js";
 import { verifyPassword } from "./password.js";
 import { allowAuthRequest } from "./rate-limit.js";
 import { resolveAuthSecret } from "./secret.js";
 import { isOtpFormat, normalizeEmail } from "./otp-core.js";
 import { verifyNeonOtp } from "./neon-otp-verify.js";
+import { canHaveSession, PENDING_APPROVAL_CODE, REGISTRATION_SUBMITTED_CODE, studentNeedsApproval } from "./registration-policy.js";
 
 const SESSION_TTL_SECONDS = 7 * 24 * 60 * 60;
 const AUTH_SECRET = resolveAuthSecret();
 const providers: NonNullable<ExpressAuthConfig["providers"]> = [];
+
+// Refus "propres": la personne a prouve son identite (mot de passe ou code correct) mais son compte
+// n'est pas encore valide. Le code est lu par la page de connexion pour afficher un message clair.
+// (Il n'est renvoye qu'apres une preuve d'identite, donc il ne permet pas de deviner quelles adresses existent.)
+class PendingApprovalError extends CredentialsSignin { code = PENDING_APPROVAL_CODE; }
+class RegistrationSubmittedError extends CredentialsSignin { code = REGISTRATION_SUBMITTED_CODE; }
 
 if (process.env.GOOGLE_CLIENT_ID?.trim() && process.env.GOOGLE_CLIENT_SECRET?.trim()) {
   providers.push(Google({
@@ -51,8 +58,10 @@ providers.push(Credentials({
       const user = await prisma.user.findUnique({ where: { email } });
       const eligible = Boolean(user?.isActive && ["ACTIVE", "PENDING_APPROVAL"].includes(user.registrationStatus));
       if (!eligible || !await verifyPassword(password, user?.passwordHash)) return null;
+      if (!canHaveSession(user)) throw new PendingApprovalError();
       return { id: user!.id, email: user!.email, name: user!.name, role: user!.role };
-    } catch {
+    } catch (error) {
+      if (error instanceof CredentialsSignin) throw error;
       console.warn("[HEMIP AUTH] Password sign-in failed.");
       return null;
     }
@@ -82,6 +91,7 @@ providers.push(Credentials({
       // Neon Auth validates the code; the network call stays outside the database transaction.
       const { origin, ip } = requestContext(request);
       if (!await verifyNeonOtp(email, code, "email", origin, ip)) return null;
+      if (existing && !canHaveSession(existing)) throw new PendingApprovalError();
 
       const now = new Date();
       const user = existing
@@ -96,7 +106,8 @@ providers.push(Credentials({
             },
           });
       return { id: user.id, email: user.email, name: user.name, role: user.role };
-    } catch {
+    } catch (error) {
+      if (error instanceof CredentialsSignin) throw error;
       console.warn("[HEMIP AUTH] Email code sign-in failed.");
       return null;
     }
@@ -125,7 +136,7 @@ providers.push(Credentials({
       const { origin, ip } = requestContext(request);
       if (!await verifyNeonOtp(email, code, "signup-email", origin, ip)) return null;
 
-      return await prisma.$transaction(async tx => {
+      const outcome = await prisma.$transaction(async tx => {
         const now = new Date();
         const pending = await tx.user.findUnique({ where: { id: existing.id } });
         if (!pending || pending.registrationStatus !== "PENDING_EMAIL" || !pending.registrationProfile) return null;
@@ -134,6 +145,17 @@ providers.push(Credentials({
           const programCode = pending.requestedProgramCode?.trim();
           const level = pending.requestedLevel;
           if (!programCode || !level || ![1, 2, 3].includes(level)) return null;
+          const reserved = await tx.preEnrolledAccount.findUnique({ where: { email }, select: { isActive: true, role: true } });
+          if (studentNeedsApproval(reserved)) {
+            // Etudiant inconnu de HEMIP: e-mail confirme, mais le Super Admin doit valider avant tout acces.
+            // La filiere et le niveau demandes restent sur le compte; le dossier etudiant est cree a l'approbation.
+            await tx.user.update({
+              where: { id: pending.id },
+              data: { registrationStatus: "PENDING_APPROVAL", emailVerified: now },
+            });
+            return { pending: true as const };
+          }
+          await tx.preEnrolledAccount.deleteMany({ where: { email } });
           const student = await tx.student.create({
             data: {
               userId: pending.id,
@@ -154,17 +176,21 @@ providers.push(Credentials({
               requestedLevel: null,
             },
           });
-          return { id: user.id, email: user.email, name: user.name, role: user.role };
+          return { user: { id: user.id, email: user.email, name: user.name, role: user.role } };
         }
 
-        const user = await tx.user.update({
+        await tx.user.update({
           where: { id: pending.id },
           data: { role: "visitor", registrationStatus: "PENDING_APPROVAL", emailVerified: now },
         });
         await tx.preEnrolledAccount.deleteMany({ where: { email } });
-        return { id: user.id, email: user.email, name: user.name, role: user.role };
+        return { pending: true as const };
       });
-    } catch {
+      if (!outcome) return null;
+      if ("pending" in outcome) throw new RegistrationSubmittedError();
+      return outcome.user;
+    } catch (error) {
+      if (error instanceof CredentialsSignin) throw error;
       console.warn("[HEMIP AUTH] Account verification failed.");
       return null;
     }
@@ -176,7 +202,7 @@ export const authConfig: ExpressAuthConfig = {
   secret: AUTH_SECRET,
   trustHost: true,
   adapter: PrismaAdapter(prisma),
-  pages: { signIn: "/auth" },
+  pages: { signIn: "/auth", error: "/auth" },
   session: { strategy: "jwt", maxAge: SESSION_TTL_SECONDS },
   providers,
   callbacks: {
@@ -188,11 +214,7 @@ export const authConfig: ExpressAuthConfig = {
         where: { id: user.id },
         select: { isActive: true, registrationStatus: true },
       });
-      return Boolean(
-        record?.isActive &&
-        record.registrationStatus !== "PENDING_EMAIL" &&
-        record.registrationStatus !== "REJECTED"
-      );
+      return canHaveSession(record);
     },
     async jwt({ token, user }) {
       const nowSeconds = Math.floor(Date.now() / 1000);
@@ -213,10 +235,7 @@ export const authConfig: ExpressAuthConfig = {
         where: { id: token.sub },
         select: { id: true, email: true, role: true, isActive: true, registrationStatus: true, registrationProfile: true },
       });
-      if (
-        !userRecord?.isActive || !userRecord.email ||
-        userRecord.registrationStatus === "PENDING_EMAIL" || userRecord.registrationStatus === "REJECTED"
-      ) return null;
+      if (!userRecord || !canHaveSession(userRecord) || !userRecord.email) return null;
       if (userRecord.role !== tokenState.hemipRole) {
         if (tokenState.hemipRole !== "visitor" || userRecord.registrationStatus !== "ACTIVE") return null;
         tokenState.hemipRole = userRecord.role;

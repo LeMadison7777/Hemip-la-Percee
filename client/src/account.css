@@ -134,3 +134,4 @@
   .finance-review-list article>div:last-child{width:100%}
   .finance-review-list article>div:last-child .button{flex:1 1 100%;width:100%}
 }
+.approval-student-request { margin: 0; align-self: center; font-size: 15px; line-height: 1.55; }

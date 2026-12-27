@@ -10,6 +10,7 @@ import { resolveAuthSecret } from "./secret.js";
 import { hashPassword, verifyPassword } from "./password.js";
 import { allowAuthRequest } from "./rate-limit.js";
 import { getProgramOptions } from "../academics/programs.js";
+import { canHaveSession, studentNeedsApproval } from "./registration-policy.js";
 
 const GENERIC_REQUEST_MESSAGE = "Si cette adresse est préenregistrée par HEMIP, un code lui sera envoyé.";
 const ROLE_VALUES = new Set(["visitor", "student", "teacher", "payment_manager", "academic_admin", "evaluation_manager", "super_admin"]);
@@ -74,7 +75,8 @@ export async function getAuthenticatedHemipUser(req: Request): Promise<Authentic
       where: { id: sessionUser.id },
       select: { id: true, email: true, name: true, role: true, isActive: true, registrationStatus: true, registrationProfile: true },
     });
-    if (!user?.isActive || !ROLE_VALUES.has(user.role) || user.registrationStatus === "REJECTED" || user.registrationStatus === "PENDING_EMAIL") return null;
+    // Seul un compte ACTIVE a une session: en attente d'e-mail, en attente d'approbation ou refuse = pas d'acces.
+    if (!user || !canHaveSession(user) || !ROLE_VALUES.has(user.role)) return null;
     return {
       id: user.id,
       email: user.email,
@@ -183,25 +185,19 @@ export function registerAuthRoutes(app: Express): void {
       }
 
       const passwordHash = await hashPassword(password);
-      const user = await prisma.$transaction(async tx => {
-        const created = await tx.user.create({
-          data: {
-            name: firstName + " " + lastName,
-            email,
-            passwordHash,
-            role: "visitor",
-            registrationStatus: "PENDING_EMAIL",
-            registrationProfile: profile.toUpperCase() as "STUDENT" | "TEACHER" | "ADMINISTRATIVE",
-            requestedProgramCode: profile === "student" ? programCode : null,
-            requestedLevel: profile === "student" ? level : null,
-            isActive: true,
-          },
-          select: { id: true },
-        });
-        if (matchingPreEnrollment) {
-          await tx.preEnrolledAccount.deleteMany({ where: { email } });
-        }
-        return created;
+      const user = await prisma.user.create({
+        data: {
+          name: firstName + " " + lastName,
+          email,
+          passwordHash,
+          role: "visitor",
+          registrationStatus: "PENDING_EMAIL",
+          registrationProfile: profile.toUpperCase() as "STUDENT" | "TEACHER" | "ADMINISTRATIVE",
+          requestedProgramCode: profile === "student" ? programCode : null,
+          requestedLevel: profile === "student" ? level : null,
+          isActive: true,
+        },
+        select: { id: true },
       });
       const issued = await issueOtp(email, "signup-email", req, true);
       if (issued.limited) {
@@ -303,8 +299,12 @@ export function registerAuthRoutes(app: Express): void {
     }
     try {
       const registrationProfile = profile.toUpperCase() as "STUDENT" | "TEACHER" | "ADMINISTRATIVE";
+      const reserved = profile === "student" && authUser.email
+        ? await prisma.preEnrolledAccount.findUnique({ where: { email: authUser.email.toLowerCase() }, select: { isActive: true, role: true } })
+        : null;
       const updated = await prisma.$transaction(async tx => {
-        if (profile === "student") {
+        // Etudiant prealablement inscrit par HEMIP: acces immediat, comme avant.
+        if (profile === "student" && !studentNeedsApproval(reserved)) {
           const student = await tx.student.create({
             data: { userId: authUser.id, programCode, level, matricule: null, academicYear: null },
           });
@@ -314,9 +314,17 @@ export function registerAuthRoutes(app: Express): void {
             data: { role: "student", registrationProfile, requestedProgramCode: null, requestedLevel: null },
           });
         }
+        // Tous les autres profils (etudiant inconnu, enseignant, administratif): validation par le Super Admin.
+        // La filiere et le niveau demandes sont gardes; le dossier etudiant est cree a l'approbation.
         return tx.user.update({
           where: { id: authUser.id },
-          data: { registrationProfile, registrationStatus: "PENDING_APPROVAL", role: "visitor" },
+          data: {
+            registrationProfile,
+            registrationStatus: "PENDING_APPROVAL",
+            role: "visitor",
+            requestedProgramCode: profile === "student" ? programCode : null,
+            requestedLevel: profile === "student" ? level : null,
+          },
         });
       });
       res.json({ ok: true, registrationStatus: updated.registrationStatus, role: updated.role });
