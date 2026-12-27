@@ -1294,6 +1294,8 @@ button, a, input, select, textarea { touch-action: manipulation; }
 /* Final layout guardrails for compact phones and touch interaction. */
 main,.page-wrap,.dashboard-page,.admin-page,.container,.auth-grid,.auth-card,.auth-intro{min-width:0}
 input,select,textarea,button{max-width:100%}
+/* Les photos de la sphere vivent dans un conteneur de 1px: elles ne doivent pas etre bridees par max-width:100% */
+.orbit-satellite,.orbit-core{max-width:none}
 .table-scroll{max-width:100%;overscroll-behavior-x:contain;-webkit-overflow-scrolling:touch}
 .dashboard-tabs{overscroll-behavior-x:contain;scrollbar-width:thin}
 @media(max-width:480px){
