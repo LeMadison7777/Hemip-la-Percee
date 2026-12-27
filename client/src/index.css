@@ -198,9 +198,9 @@ main { min-height: 55vh; }
 .story-visual { min-height: 400px; position: relative; }
 .story-visual > img { position: absolute; left: 25px; top: 0; width: calc(100% - 55px); height: 360px; object-fit: cover; border-radius: 4px; }
 .story-visual::before { content: ""; position: absolute; left: 0; bottom: 5px; width: 54%; height: 55%; border: 1px solid var(--hemip-primary); }
-.story-sticker { width: 112px; height: 112px; position: absolute; top: 26px; right: 0; display: flex; flex-direction: column; justify-content: center; padding-left: 17px; color: white; background: var(--hemip-accent); transform: rotate(3deg); box-shadow: 0 13px 24px #0002; }
+.story-sticker { min-width: 112px; height: 112px; position: absolute; top: 26px; right: 0; display: flex; flex-direction: column; justify-content: center; padding: 0 24px 0 17px; color: white; background: var(--hemip-accent); transform: rotate(3deg); box-shadow: 0 13px 24px #0002; }
 .story-sticker > span { font: 13px var(--mono); }
-.story-sticker > strong { margin-top: 5px; font: 700 18px/1.08 var(--display); letter-spacing: -.03em; }
+.story-sticker > strong { margin-top: 5px; font: 700 18px/1.08 var(--display); letter-spacing: -.03em; white-space: nowrap; }
 .story-sticker > i { position: absolute; right: 9px; top: 8px; font-size: 18px; font-style: normal; }
 .story-caption { position: absolute; left: 35px; bottom: 0; color: #828b8f; font: 13px var(--mono); letter-spacing: .11em; }
 .story-copy h2 { margin-top: 17px; }
@@ -791,7 +791,7 @@ main { min-height: 55vh; }
   .story-grid { gap: 36px; }
   .story-visual { min-height: 340px; }
   .story-visual > img { height: 300px; }
-  .story-sticker { width: 88px; height: 88px; padding-left: 12px; }
+  .story-sticker { min-width: 88px; height: 88px; padding: 0 18px 0 12px; }
   .story-sticker > strong { font-size: 16px; }
   .footer-main { grid-template-columns: 1.2fr .8fr; }
   .footer-cta { display: none; }
