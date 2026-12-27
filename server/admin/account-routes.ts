@@ -78,8 +78,8 @@ export function registerAdminAccountRoutes(app: Express): void {
     if (!actor) return;
     try {
       const accounts = await prisma.user.findMany({
-        where: { registrationStatus: "PENDING_APPROVAL", registrationProfile: { in: ["TEACHER", "ADMINISTRATIVE"] } },
-        select: { id: true, name: true, email: true, registrationProfile: true, createdAt: true },
+        where: { registrationStatus: "PENDING_APPROVAL", registrationProfile: { in: ["STUDENT", "TEACHER", "ADMINISTRATIVE"] } },
+        select: { id: true, name: true, email: true, registrationProfile: true, requestedProgramCode: true, requestedLevel: true, createdAt: true },
         orderBy: { createdAt: "asc" },
       });
       res.setHeader("Cache-Control", "no-store, private");
@@ -190,6 +190,37 @@ export function registerAdminAccountRoutes(app: Express): void {
           return { status: "REJECTED" as const };
         }
 
+        if (account.registrationProfile === "STUDENT") {
+          // Approbation d'un etudiant: c'est maintenant (et pas a l'inscription) que son dossier etudiant est cree.
+          const programCode = account.requestedProgramCode?.trim();
+          const level = account.requestedLevel;
+          if (!programCode || !level || ![1, 2, 3].includes(level)) return { error: "student_data_missing" as const };
+          const existingStudent = await tx.student.findUnique({ where: { userId: account.id }, select: { id: true } });
+          if (!existingStudent) {
+            const student = await tx.student.create({
+              data: { userId: account.id, programCode, level, matricule: null, academicYear: null },
+            });
+            await tx.studentFinancialStatus.create({ data: { studentId: student.id } });
+          }
+          const approved = await tx.user.update({
+            where: { id: account.id },
+            data: { role: "student", registrationStatus: "ACTIVE", isActive: true, requestedProgramCode: null, requestedLevel: null },
+          });
+          await tx.auditLog.create({
+            data: {
+              actorId: actor.id,
+              action: "account.registration.approved",
+              entity: "User",
+              entityId: account.id,
+              reason: requiredText(req.body?.reason, 3, 500),
+              before: { registrationStatus: account.registrationStatus, role: account.role },
+              after: { registrationStatus: approved.registrationStatus, role: approved.role },
+              payload: { registrationProfile: account.registrationProfile, programCode, level },
+            },
+          });
+          return { status: "ACTIVE" as const, role: approved.role };
+        }
+
         let assignedRole: "teacher" | "academic_admin" | "evaluation_manager" | "payment_manager";
         if (account.registrationProfile === "TEACHER") {
           assignedRole = "teacher";
@@ -233,6 +264,7 @@ export function registerAdminAccountRoutes(app: Express): void {
         const status = result.error === "not_pending" ? 404 : 422;
         const message = result.error === "not_pending" ? "Cette demande n’est plus en attente." :
           result.error === "teacher_details_required" ? "Un matricule employé et un département sont requis pour approuver l’enseignant." :
+          result.error === "student_data_missing" ? "La filière ou le niveau demandé est introuvable : cette demande ne peut pas être approuvée." :
           "Choisissez le rôle administratif à attribuer.";
         res.status(status).json({ message });
         return;

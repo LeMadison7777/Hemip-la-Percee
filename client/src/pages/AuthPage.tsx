@@ -46,17 +46,32 @@ async function startGoogleSignIn() {
   form.submit();
 }
 
+// Message d'information (pas une panne): le compte existe mais n'est pas encore valide.
+class AuthNotice extends Error {}
+
+const NOTICES: Record<string, string> = {
+  pending_approval: "Votre compte est en attente de validation par HEMIP. Vous pourrez vous connecter dès qu’il sera approuvé.",
+  registration_submitted: "Votre inscription est enregistrée. Un responsable HEMIP doit la valider avant votre première connexion.",
+};
+
 async function finishAuth(providerId: string, credentials: Record<string, string>): Promise<AuthUser> {
   const csrfResponse = await fetch("/auth/csrf", { credentials: "same-origin", cache: "no-store" });
   if (!csrfResponse.ok) throw new Error("La vérification de sécurité a échoué.");
   const { csrfToken } = await csrfResponse.json() as { csrfToken: string };
-  await fetch("/auth/callback/" + providerId, {
+  const callback = await fetch("/auth/callback/" + providerId, {
     method: "POST",
     credentials: "same-origin",
     headers: { "Content-Type": "application/x-www-form-urlencoded" },
     body: new URLSearchParams({ csrfToken, ...credentials, callbackUrl: "/auth" }).toString(),
     redirect: "follow",
   });
+  // Auth.js renvoie le motif d'un refus dans l'adresse finale (?code=...): compte en attente de validation.
+  try {
+    const notice = NOTICES[new URL(callback.url).searchParams.get("code") ?? ""];
+    if (notice) throw new AuthNotice(notice);
+  } catch (cause) {
+    if (cause instanceof AuthNotice) throw cause;
+  }
   const response = await fetch("/api/auth/session", { credentials: "same-origin", cache: "no-store" });
   if (!response.ok) throw new Error("Code invalide, expiré ou déjà utilisé. Vérifiez-le ou demandez un nouveau code.");
   const payload = await response.json() as { user?: AuthUser };
@@ -102,6 +117,15 @@ export default function AuthPage({ initialMode = "signin" }: { initialMode?: "si
   }, [setLocation]);
 
   useEffect(() => {
+    // Retour d'Auth.js sur /auth?error=... (ex.: connexion Google refusee pour un compte en attente).
+    const error = new URLSearchParams(window.location.search).get("error");
+    if (!error) return;
+    setMessage(error === "AccessDenied"
+      ? "Accès refusé : ce compte est en attente de validation par HEMIP ou a été désactivé."
+      : "La connexion a échoué. Réessayez dans un instant.");
+  }, []);
+
+  useEffect(() => {
     if (cooldown <= 0) return;
     const timer = window.setTimeout(() => setCooldown(value => Math.max(0, value - 1)), 1000);
     return () => window.clearTimeout(timer);
@@ -116,8 +140,8 @@ export default function AuthPage({ initialMode = "signin" }: { initialMode?: "si
       try {
         const user = await finishAuth("hemip-password", { email, password });
         setLocation(destination(user));
-      } catch {
-        setMessage("Adresse e-mail ou mot de passe invalide, ou service momentanément indisponible.");
+      } catch (cause) {
+        setMessage(cause instanceof AuthNotice ? cause.message : "Adresse e-mail ou mot de passe invalide, ou service momentanément indisponible.");
       } finally {
         setBusy(false);
       }
@@ -161,7 +185,15 @@ export default function AuthPage({ initialMode = "signin" }: { initialMode?: "si
       const user = await finishAuth(mode === "signup" ? "hemip-signup-otp" : "hemip-otp", { email, code });
       setLocation(destination(user));
     } catch (cause) {
-      setMessage(errorText(cause, "Le code n’a pas pu être vérifié."));
+      if (cause instanceof AuthNotice) {
+        // Le code a bien ete accepte, mais le compte attend sa validation: retour a la connexion avec un message clair.
+        setMode("signin");
+        setPassword("");
+        resetCode();
+        setMessage(cause.message);
+      } else {
+        setMessage(errorText(cause, "Le code n’a pas pu être vérifié."));
+      }
     } finally {
       setBusy(false);
     }
@@ -228,7 +260,7 @@ export default function AuthPage({ initialMode = "signin" }: { initialMode?: "si
         </>}
         <label>Adresse e-mail<input type="email" value={email} onChange={event => setEmail(event.target.value)} autoComplete="email" placeholder="prenom@hemip.cg" required disabled={busy} /></label>
         {(mode === "signup" || method === "password") && <div className="auth-password-group"><label htmlFor="auth-password">Mot de passe</label><span className="password-field"><input id="auth-password" type={showPassword ? "text" : "password"} value={password} onChange={event => setPassword(event.target.value)} autoComplete={mode === "signup" ? "new-password" : "current-password"} minLength={8} maxLength={256} required disabled={busy} /><button className="password-visibility" type="button" onClick={() => setShowPassword(visible => !visible)} aria-label={showPassword ? "Masquer le mot de passe" : "Afficher le mot de passe"} aria-controls="auth-password" aria-pressed={showPassword}>{showPassword ? <EyeOff size={17} aria-hidden="true" /> : <Eye size={17} aria-hidden="true" />}</button></span><small className="auth-hint">8 caractères minimum.</small></div>}
-        {mode === "signup" && profile !== "student" && <div className="auth-hint auth-pending-note"><ShieldCheck size={16} /> Le compte sera activé après confirmation de l’e-mail, puis soumis à l’approbation du Super Admin.</div>}
+        {mode === "signup" && <div className="auth-hint auth-pending-note"><ShieldCheck size={16} /> {profile === "student" ? "Après confirmation de votre e-mail, votre inscription sera validée par HEMIP avant l’accès à votre espace étudiant." : "Le compte sera activé après confirmation de l’e-mail, puis soumis à l’approbation du Super Admin."}</div>}
         <button className="button button--primary button--full" type="submit" disabled={busy || (mode === "signup" && profile === "student" && programs.length === 0)}>{busy ? mode === "signup" || method === "otp" ? "Envoi…" : "Connexion…" : mode === "signup" ? "Créer mon compte" : method === "password" ? "Se connecter" : "Recevoir mon code"} <ArrowRight size={16} /></button>
       </form> : <form onSubmit={verifyCode} className="auth-form">
         <label>Code à 6 chiffres<input inputMode="numeric" autoComplete="one-time-code" maxLength={6} pattern="[0-9]{6}" value={code} onChange={event => setCode(event.target.value.replace(/\D/g, "").slice(0, 6))} required disabled={busy} /></label>
@@ -278,6 +310,7 @@ export function AccountCompletePage() {
       });
       const result = await response.json().catch(() => ({}));
       if (!response.ok) throw new Error(result.message ?? "Le profil n’a pas pu être enregistré.");
+      if (result.registrationStatus === "PENDING_APPROVAL") { setLocation("/account/pending"); return; }
       const session = await fetch("/api/auth/session", { credentials: "same-origin", cache: "no-store" }).then(item => item.json());
       setLocation(destination(session.user as AuthUser));
     } catch (cause) {
@@ -289,26 +322,13 @@ export function AccountCompletePage() {
   return <div className="page-wrap"><div className="container account-onboarding"><div className="admin-panel"><span className="eyebrow">FINALISER LE PROFIL</span><h1>Quel est votre espace HEMIP ?</h1><p>Votre connexion Google a confirmé votre adresse. Choisissez le profil correspondant à votre situation.</p><form className="auth-form" onSubmit={complete}>
     <label>Profil<select value={profile} onChange={event => setProfile(event.target.value)}><option value="student">Étudiant</option><option value="teacher">Enseignant</option><option value="administrative">Personnel administratif</option></select></label>
     {profile === "student" && <div className="auth-form-grid"><label>Filière<select value={programCode} onChange={event => setProgramCode(event.target.value)} required disabled={!programs.length}>{programs.map(program => <option key={program.code} value={program.code}>{program.label}</option>)}</select></label><label>Niveau<select value={level} onChange={event => setLevel(event.target.value)}><option value="1">L1</option><option value="2">L2</option><option value="3">L3</option></select></label></div>}
-    {profile !== "student" && <p className="auth-pending-note"><ShieldCheck size={16} /> Le Super Admin doit approuver les comptes du personnel avant l’accès aux outils internes.</p>}
+    <p className="auth-pending-note"><ShieldCheck size={16} /> {profile === "student" ? "HEMIP doit valider votre inscription avant l’accès à votre espace étudiant." : "Le Super Admin doit approuver les comptes du personnel avant l’accès aux outils internes."}</p>
     <button className="button button--primary" disabled={busy || (profile === "student" && !programs.length)}>{busy ? "Enregistrement…" : "Enregistrer mon profil"} <ArrowRight size={16} /></button>
   </form>{message && <div className="inline-message" role="alert">{message}</div>}</div></div></div>;
 }
 
 export function PendingApprovalPage() {
-  const [, setLocation] = useLocation();
-  const [email, setEmail] = useState("");
-  const [loading, setLoading] = useState(true);
-  useEffect(() => {
-    fetch("/api/auth/session", { credentials: "same-origin", cache: "no-store" })
-      .then(async response => response.ok ? response.json() : null)
-      .then(result => {
-        if (!result?.user) { setLocation("/auth"); return; }
-        if (result.user.registrationStatus !== "PENDING_APPROVAL") { setLocation(destination(result.user)); return; }
-        setEmail(String(result.user.email ?? ""));
-        setLoading(false);
-      })
-      .catch(() => { setLoading(false); });
-  }, [setLocation]);
-  return <div className="page-wrap"><div className="container account-onboarding"><div className="admin-panel approval-waiting"><span className="approval-waiting-icon"><ShieldCheck size={24} /></span><span className="eyebrow">DEMANDE TRANSMISE</span><h1>Votre compte attend l’approbation.</h1><p>{loading ? "Vérification de votre compte…" : "Un Super Admin vérifiera votre demande de compte du personnel avant d’activer l’accès."}</p>{email && <strong>{email}</strong>}<Link className="button button--outline" href="/">Retour à l’accueil <GraduationCap size={16} /></Link></div></div></div>;
+  // Un compte en attente n'a pas de session: cette page est purement informative.
+  return <div className="page-wrap"><div className="container account-onboarding"><div className="admin-panel approval-waiting"><span className="approval-waiting-icon"><ShieldCheck size={24} /></span><span className="eyebrow">DEMANDE TRANSMISE</span><h1>Votre compte attend l’approbation.</h1><p>Votre demande est transmise à HEMIP. L’accès sera activé dès qu’elle aura été validée : vous pourrez alors vous connecter normalement.</p><Link className="button button--outline" href="/">Retour à l’accueil <GraduationCap size={16} /></Link></div></div></div>;
 }
 
