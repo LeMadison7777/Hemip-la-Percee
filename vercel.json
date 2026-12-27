@@ -1,5 +1,5 @@
 {
-  "installCommand": "pnpm install --frozen-lockfile && NEON_DATABASE_URL=\"${NEON_DATABASE_URL:-postgresql://build:build@127.0.0.1:5432/hemip?sslmode=require}\" NEON_DIRECT_URL=\"${NEON_DIRECT_URL:-postgresql://build:build@127.0.0.1:5432/hemip?sslmode=require}\" pnpm prisma:generate",
+  "installCommand": "node scripts/vercel-install.mjs",
   "functions": {
     "api/index.ts": { "maxDuration": 30 }
   },
