@@ -1,4 +1,7 @@
-const CACHE_NAME = "hemip-shell-v5";
+// Le marqueur de version ci-dessous est remplace a chaque compilation (vite.config.ts): sw.js change donc a chaque
+// deploiement, ce qui declenche la mise a jour automatique des onglets deja ouverts.
+const BUILD_ID = "__BUILD_ID__";
+const CACHE_NAME = `hemip-shell-${BUILD_ID}`;
 const APP_SHELL = ["/", "/manifest.json", "/icons/pwa-icon-192.png", "/icons/pwa-icon-512.png"];
 const STATIC_ASSET = /\.(?:js|css|png|jpe?g|webp|avif|gif|svg|ico|woff2?|json)$/i;
 

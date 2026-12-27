@@ -3,6 +3,9 @@
   "functions": {
     "api/index.ts": { "maxDuration": 30 }
   },
+  "headers": [
+    { "source": "/sw.js", "headers": [{ "key": "Cache-Control", "value": "no-cache, no-store, must-revalidate" }] }
+  ],
   "rewrites": [
     { "source": "/api/:path*", "destination": "/api" },
     { "source": "/auth/:path+", "destination": "/api" },

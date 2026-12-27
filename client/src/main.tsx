@@ -3,11 +3,9 @@ import App from "./App";
 import "./index.css";
 import "./community.css";
 import "./account.css";
+import { registerServiceWorker } from "./lib/service-worker";
 
-if ("serviceWorker" in navigator) {
-  window.addEventListener("load", () => {
-    navigator.serviceWorker.register("/sw.js").catch(() => undefined);
-  });
-}
+if (document.readyState === "complete") registerServiceWorker();
+else window.addEventListener("load", registerServiceWorker);
 
 createRoot(document.getElementById("root")!).render(<App />);
