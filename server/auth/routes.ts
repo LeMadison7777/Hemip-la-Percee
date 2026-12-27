@@ -1,17 +1,11 @@
 import { randomUUID } from "node:crypto";
 import { Express, Request, Response } from "express";
 import { ExpressAuth, getSession } from "@auth/express";
-import { Resend } from "resend";
 import { prisma } from "../prisma.js";
 import { authConfig } from "./config.js";
-import {
-  createOtp,
-  hashOtp,
-  hashScope,
-  normalizeEmail,
-  otpExpiry,
-  RATE_WINDOW_SECONDS,
-} from "./otp-core.js";
+import { normalizeEmail, RATE_WINDOW_SECONDS } from "./otp-core.js";
+import { neonOtpConfigured, sendNeonOtp } from "./neon-otp.js";
+import { neonTypeForPurpose, type OtpPurpose } from "./neon-otp-verify.js";
 import { resolveAuthSecret } from "./secret.js";
 import { hashPassword, verifyPassword } from "./password.js";
 import { allowAuthRequest } from "./rate-limit.js";
@@ -35,7 +29,7 @@ function authConfigured(): boolean {
 }
 
 function emailDeliveryConfigured(): boolean {
-  return Boolean(authConfigured() && process.env.RESEND_API_KEY && process.env.RESEND_FROM_EMAIL);
+  return Boolean(authConfigured() && neonOtpConfigured());
 }
 
 function sameOrigin(req: Request): boolean {
@@ -52,47 +46,22 @@ function sameOrigin(req: Request): boolean {
   }
 }
 
-async function issueOtp(email: string, purpose: "email" | "signup-email", req: Request, limitsChecked = false): Promise<{ challengeId: string | null; limited: boolean }> {
-  const now = new Date();
-  const secret = resolveAuthSecret();
-  const identifierHash = hashScope(secret, purpose, email);
-  const ipHash = hashScope(secret, "ip", req.ip || "unknown");
-  if (!limitsChecked && !await allowAuthRequest(email, req.ip || "unknown")) return { challengeId: null, limited: true };
-
-  await prisma.otpChallenge.updateMany({
-    where: { identifierHash, consumedAt: null },
-    data: { consumedAt: now },
-  });
-  const code = createOtp();
-  const challengeId = randomUUID();
-  await prisma.otpChallenge.create({
-    data: {
-      id: challengeId,
-      identifierHash,
-      codeHash: hashOtp(secret, identifierHash, challengeId, code),
-      expiresAt: otpExpiry(now),
-      maxAttempts: 5,
-      requestIpHash: ipHash,
-    },
-  });
-
-  const resend = new Resend(process.env.RESEND_API_KEY!);
-  const result = await resend.emails.send({
-    from: process.env.RESEND_FROM_EMAIL!,
-    to: email,
-    subject: purpose === "signup-email" ? "Vérifiez votre adresse HEMIP" : "Votre code de connexion HEMIP",
-    html: emailHtml(code),
-    text: `Votre code HEMIP est ${code}. Il expire dans 3 minutes et ne peut être utilisé qu’une fois.`,
-  });
-  if (result.error) {
-    await prisma.otpChallenge.updateMany({ where: { id: challengeId, consumedAt: null }, data: { consumedAt: new Date() } });
-    return { challengeId: null, limited: false };
-  }
-  return { challengeId, limited: false };
+function requestOrigin(req: Request): string | undefined {
+  const origin = req.get("origin");
+  if (origin) return origin;
+  const forwardedHost = req.get("x-forwarded-host")?.split(",")[0]?.trim() || req.get("host");
+  return forwardedHost ? "https://" + forwardedHost : undefined;
 }
 
-function emailHtml(code: string): string {
-  return `<!doctype html><html lang="fr"><meta charset="utf-8"><body style="margin:0;background:#f4f7f8;font-family:Arial,sans-serif;color:#172b34"><main style="max-width:520px;margin:32px auto;padding:32px;background:#fff;border:1px solid #e5ecef;border-radius:14px"><p style="color:#0d84bf;font-weight:700;letter-spacing:.08em">HEMIP · LA PERCÉE</p><h1 style="font-size:22px">Votre code de connexion</h1><p>Utilisez ce code à six chiffres pour accéder à votre espace HEMIP :</p><p style="font-size:34px;letter-spacing:.28em;font-weight:700;color:#096a99">${code}</p><p>Il expire dans 3 minutes et ne peut être utilisé qu’une fois. Ne le communiquez à personne.</p><p style="color:#75858a;font-size:12px">Si vous n’êtes pas à l’origine de cette demande, ignorez ce message.</p></main></body></html>`;
+/**
+ * Asks Neon Auth to e-mail a one-time code. HEMIP has already checked eligibility and rate limits.
+ * `challengeId` is kept in the response only for older clients; verification no longer needs it.
+ */
+async function issueOtp(email: string, purpose: OtpPurpose, req: Request, limitsChecked = false): Promise<{ challengeId: string | null; limited: boolean }> {
+  const clientIp = req.ip || "unknown";
+  if (!limitsChecked && !await allowAuthRequest(email, clientIp)) return { challengeId: null, limited: true };
+  const sent = await sendNeonOtp(email, neonTypeForPurpose(purpose), requestOrigin(req), clientIp);
+  return { challengeId: sent ? randomUUID() : null, limited: false };
 }
 
 export async function getAuthenticatedHemipUser(req: Request): Promise<AuthenticatedHemipUser | null> {

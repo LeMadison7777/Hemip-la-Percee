@@ -5,6 +5,8 @@ import { ArrowRight, CheckCircle2, Eye, EyeOff, GraduationCap, ShieldCheck } fro
 type ProgramOption = { code: string; label: string };
 type AuthUser = { role: string; registrationStatus: string; registrationProfile: string | null };
 
+const RESEND_DELAY_SECONDS = 30;
+
 function destination(user: AuthUser): string {
   if (user.registrationStatus === "PENDING_APPROVAL") return "/account/pending";
   if (user.role === "visitor" && !user.registrationProfile) return "/account/complete";
@@ -49,7 +51,7 @@ export default function AuthPage({ initialMode = "signin" }: { initialMode?: "si
   const [programCode, setProgramCode] = useState("");
   const [level, setLevel] = useState("1");
   const [code, setCode] = useState("");
-  const [challengeId, setChallengeId] = useState("");
+  const [cooldown, setCooldown] = useState(0);
   const [programs, setPrograms] = useState<ProgramOption[]>([]);
   const [googleEnabled, setGoogleEnabled] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -71,6 +73,12 @@ export default function AuthPage({ initialMode = "signin" }: { initialMode?: "si
     }).catch(() => undefined);
     return () => { active = false; };
   }, [setLocation]);
+
+  useEffect(() => {
+    if (cooldown <= 0) return;
+    const timer = window.setTimeout(() => setCooldown(value => Math.max(0, value - 1)), 1000);
+    return () => window.clearTimeout(timer);
+  }, [cooldown]);
 
   const requestCode = async (event: FormEvent) => {
     event.preventDefault();
@@ -102,7 +110,7 @@ export default function AuthPage({ initialMode = "signin" }: { initialMode?: "si
       });
       const result = await response.json().catch(() => ({}));
       if (!response.ok) throw new Error(result.message ?? "Impossible de demander le code.");
-      setChallengeId(String(result.challengeId ?? ""));
+      setCooldown(RESEND_DELAY_SECONDS);
       setPhase("code");
       setCode("");
       if (mode === "signin") setPassword("");
@@ -123,7 +131,7 @@ export default function AuthPage({ initialMode = "signin" }: { initialMode?: "si
     setBusy(true);
     setMessage("");
     try {
-      const user = await finishAuth(mode === "signup" ? "hemip-signup-otp" : "hemip-otp", { email, challengeId, code });
+      const user = await finishAuth(mode === "signup" ? "hemip-signup-otp" : "hemip-otp", { email, code });
       setLocation(destination(user));
     } catch (cause) {
       setMessage(cause instanceof Error ? cause.message : "Le code n’a pas pu être vérifié.");
@@ -134,7 +142,7 @@ export default function AuthPage({ initialMode = "signin" }: { initialMode?: "si
 
   const resetCode = () => {
     setPhase("form");
-    setChallengeId("");
+    setCooldown(0);
     setCode("");
     setMessage("");
   };
@@ -190,9 +198,9 @@ export default function AuthPage({ initialMode = "signin" }: { initialMode?: "si
         <button className="button button--primary button--full" type="submit" disabled={busy || (mode === "signup" && profile === "student" && programs.length === 0)}>{busy ? mode === "signup" || method === "otp" ? "Envoi…" : "Connexion…" : mode === "signup" ? "Créer mon compte" : method === "password" ? "Se connecter" : "Recevoir mon code"} <ArrowRight size={16} /></button>
       </form> : <form onSubmit={verifyCode} className="auth-form">
         <label>Code à 6 chiffres<input inputMode="numeric" autoComplete="one-time-code" maxLength={6} pattern="[0-9]{6}" value={code} onChange={event => setCode(event.target.value.replace(/\D/g, "").slice(0, 6))} required disabled={busy} /></label>
-        <small className="auth-hint">Le code expire après trois minutes et ne peut être utilisé qu’une seule fois.</small>
+        <small className="auth-hint">Le code expire après 5 minutes et ne peut être utilisé qu’une seule fois. L’e-mail est envoyé par « Neon Auth » : s’il n’arrive pas en une minute, regardez dans vos courriers indésirables.</small>
         <button className="button button--primary button--full" type="submit" disabled={busy || code.length !== 6}>{busy ? "Vérification…" : "Confirmer et continuer"} <ArrowRight size={16} /></button>
-        <div className="auth-actions-row"><button type="button" className="text-button" onClick={resetCode} disabled={busy}>Modifier mes informations</button><button type="button" className="text-button" onClick={event => void requestCode(event as unknown as FormEvent)} disabled={busy}>Renvoyer le code</button></div>
+        <div className="auth-actions-row"><button type="button" className="text-button" onClick={resetCode} disabled={busy}>Modifier mes informations</button><button type="button" className="text-button" onClick={event => void requestCode(event as unknown as FormEvent)} disabled={busy || cooldown > 0}>{cooldown > 0 ? "Renvoyer le code (" + cooldown + " s)" : "Renvoyer le code"}</button></div>
       </form>}
 
       {message && <div className="inline-message" role="status" aria-live="polite"><CheckCircle2 size={16} /><span>{message}</span></div>}

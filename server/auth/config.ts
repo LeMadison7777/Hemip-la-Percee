@@ -1,4 +1,3 @@
-import { Prisma } from "@prisma/client";
 import { PrismaAdapter } from "@auth/prisma-adapter";
 import Credentials from "@auth/express/providers/credentials";
 import Google from "@auth/express/providers/google";
@@ -7,14 +6,8 @@ import { prisma } from "../prisma.js";
 import { verifyPassword } from "./password.js";
 import { allowAuthRequest } from "./rate-limit.js";
 import { resolveAuthSecret } from "./secret.js";
-import {
-  constantTimeHashEquals,
-  hashOtp,
-  hashScope,
-  isOtpFormat,
-  normalizeEmail,
-  OTP_MAX_ATTEMPTS,
-} from "./otp-core.js";
+import { isOtpFormat, normalizeEmail } from "./otp-core.js";
+import { verifyNeonOtp } from "./neon-otp-verify.js";
 
 const SESSION_TTL_SECONDS = 7 * 24 * 60 * 60;
 const AUTH_SECRET = resolveAuthSecret();
@@ -28,48 +21,14 @@ if (process.env.GOOGLE_CLIENT_ID?.trim() && process.env.GOOGLE_CLIENT_SECRET?.tr
   }));
 }
 
-async function consumeChallenge(
-  tx: Prisma.TransactionClient,
-  email: string,
-  challengeId: string,
-  code: string,
-  purpose: "email" | "signup-email",
-  now: Date,
-): Promise<boolean> {
-  const identifierHash = hashScope(AUTH_SECRET, purpose, email);
-  const challenge = await tx.otpChallenge.findUnique({ where: { id: challengeId } });
-  if (
-    !challenge || challenge.identifierHash !== identifierHash || challenge.consumedAt !== null ||
-    challenge.expiresAt <= now || challenge.attempts >= Math.min(challenge.maxAttempts, OTP_MAX_ATTEMPTS)
-  ) return false;
-
-  const candidateHash = hashOtp(AUTH_SECRET, identifierHash, challengeId, code);
-  if (!constantTimeHashEquals(challenge.codeHash, candidateHash)) {
-    await tx.otpChallenge.updateMany({
-      where: {
-        id: challengeId,
-        identifierHash,
-        consumedAt: null,
-        expiresAt: { gt: now },
-        attempts: { lt: Math.min(challenge.maxAttempts, OTP_MAX_ATTEMPTS) },
-      },
-      data: { attempts: { increment: 1 } },
-    });
-    return false;
-  }
-
-  const consumed = await tx.otpChallenge.updateMany({
-    where: {
-      id: challengeId,
-      identifierHash,
-      codeHash: candidateHash,
-      consumedAt: null,
-      expiresAt: { gt: now },
-      attempts: { lt: Math.min(challenge.maxAttempts, OTP_MAX_ATTEMPTS) },
-    },
-    data: { consumedAt: now },
-  });
-  return consumed.count === 1;
+function requestContext(request: Request): { origin: string | undefined; ip: string } {
+  const forwardedIp = request.headers.get("x-forwarded-for")?.split(",")[0]?.trim();
+  const ip = forwardedIp || request.headers.get("x-real-ip") || "unknown";
+  const origin = request.headers.get("origin")
+    || (request.headers.get("x-forwarded-host") || request.headers.get("host")
+      ? "https://" + (request.headers.get("x-forwarded-host")?.split(",")[0]?.trim() || request.headers.get("host"))
+      : undefined);
+  return { origin, ip };
 }
 
 providers.push(Credentials({
@@ -105,28 +64,29 @@ providers.push(Credentials({
   name: "HEMIP email OTP",
   credentials: {
     email: { label: "E-mail", type: "email" },
-    challengeId: { label: "OTP challenge" },
     code: { label: "Code OTP", type: "text" },
   },
-  async authorize(credentials) {
+  async authorize(credentials, request) {
     const email = normalizeEmail(credentials?.email);
-    const challengeId = typeof credentials?.challengeId === "string" ? credentials.challengeId : "";
     const code = credentials?.code;
-    if (!email || !challengeId || !isOtpFormat(code) || AUTH_SECRET.length < 32) return null;
+    if (!email || !isOtpFormat(code) || AUTH_SECRET.length < 32) return null;
 
-    return prisma.$transaction(async tx => {
-      const now = new Date();
-      const existing = await tx.user.findUnique({ where: { email } });
-      const preEnrolled = await tx.preEnrolledAccount.findUnique({ where: { email } });
+    try {
+      const existing = await prisma.user.findUnique({ where: { email } });
+      const preEnrolled = await prisma.preEnrolledAccount.findUnique({ where: { email } });
       if (
         (existing && (!existing.isActive || existing.registrationStatus === "PENDING_EMAIL" || existing.registrationStatus === "REJECTED")) ||
         (!existing && !preEnrolled?.isActive)
       ) return null;
 
-      if (!await consumeChallenge(tx, email, challengeId, code, "email", now)) return null;
+      // Neon Auth validates the code; the network call stays outside the database transaction.
+      const { origin, ip } = requestContext(request);
+      if (!await verifyNeonOtp(email, code, "email", origin, ip)) return null;
+
+      const now = new Date();
       const user = existing
-        ? await tx.user.update({ where: { id: existing.id }, data: { emailVerified: now } })
-        : await tx.user.create({
+        ? await prisma.user.update({ where: { id: existing.id }, data: { emailVerified: now } })
+        : await prisma.user.create({
             data: {
               email,
               emailVerified: now,
@@ -136,7 +96,10 @@ providers.push(Credentials({
             },
           });
       return { id: user.id, email: user.email, name: user.name, role: user.role };
-    });
+    } catch {
+      console.warn("[HEMIP AUTH] Email code sign-in failed.");
+      return null;
+    }
   },
 }));
 
@@ -145,58 +108,66 @@ providers.push(Credentials({
   name: "HEMIP account verification",
   credentials: {
     email: { label: "E-mail", type: "email" },
-    challengeId: { label: "Signup challenge" },
     code: { label: "Code OTP", type: "text" },
   },
-  async authorize(credentials) {
+  async authorize(credentials, request) {
     const email = normalizeEmail(credentials?.email);
-    const challengeId = typeof credentials?.challengeId === "string" ? credentials.challengeId : "";
     const code = credentials?.code;
-    if (!email || !challengeId || !isOtpFormat(code) || AUTH_SECRET.length < 32) return null;
+    if (!email || !isOtpFormat(code) || AUTH_SECRET.length < 32) return null;
 
-    return prisma.$transaction(async tx => {
-      const now = new Date();
-      const existing = await tx.user.findUnique({ where: { email } });
+    try {
+      const existing = await prisma.user.findUnique({ where: { email } });
       if (
         !existing || !existing.isActive || existing.registrationStatus !== "PENDING_EMAIL" ||
         !existing.registrationProfile
       ) return null;
-      if (!await consumeChallenge(tx, email, challengeId, code, "signup-email", now)) return null;
 
-      if (existing.registrationProfile === "STUDENT") {
-        const programCode = existing.requestedProgramCode?.trim();
-        const level = existing.requestedLevel;
-        if (!programCode || !level || ![1, 2, 3].includes(level)) return null;
-        const student = await tx.student.create({
-          data: {
-            userId: existing.id,
-            programCode,
-            level,
-            matricule: null,
-            academicYear: null,
-          },
-        });
-        await tx.studentFinancialStatus.create({ data: { studentId: student.id } });
+      const { origin, ip } = requestContext(request);
+      if (!await verifyNeonOtp(email, code, "signup-email", origin, ip)) return null;
+
+      return await prisma.$transaction(async tx => {
+        const now = new Date();
+        const pending = await tx.user.findUnique({ where: { id: existing.id } });
+        if (!pending || pending.registrationStatus !== "PENDING_EMAIL" || !pending.registrationProfile) return null;
+
+        if (pending.registrationProfile === "STUDENT") {
+          const programCode = pending.requestedProgramCode?.trim();
+          const level = pending.requestedLevel;
+          if (!programCode || !level || ![1, 2, 3].includes(level)) return null;
+          const student = await tx.student.create({
+            data: {
+              userId: pending.id,
+              programCode,
+              level,
+              matricule: null,
+              academicYear: null,
+            },
+          });
+          await tx.studentFinancialStatus.create({ data: { studentId: student.id } });
+          const user = await tx.user.update({
+            where: { id: pending.id },
+            data: {
+              role: "student",
+              registrationStatus: "ACTIVE",
+              emailVerified: now,
+              requestedProgramCode: null,
+              requestedLevel: null,
+            },
+          });
+          return { id: user.id, email: user.email, name: user.name, role: user.role };
+        }
+
         const user = await tx.user.update({
-          where: { id: existing.id },
-          data: {
-            role: "student",
-            registrationStatus: "ACTIVE",
-            emailVerified: now,
-            requestedProgramCode: null,
-            requestedLevel: null,
-          },
+          where: { id: pending.id },
+          data: { role: "visitor", registrationStatus: "PENDING_APPROVAL", emailVerified: now },
         });
+        await tx.preEnrolledAccount.deleteMany({ where: { email } });
         return { id: user.id, email: user.email, name: user.name, role: user.role };
-      }
-
-      const user = await tx.user.update({
-        where: { id: existing.id },
-        data: { role: "visitor", registrationStatus: "PENDING_APPROVAL", emailVerified: now },
       });
-      await tx.preEnrolledAccount.deleteMany({ where: { email } });
-      return { id: user.id, email: user.email, name: user.name, role: user.role };
-    });
+    } catch {
+      console.warn("[HEMIP AUTH] Account verification failed.");
+      return null;
+    }
   },
 }));
 

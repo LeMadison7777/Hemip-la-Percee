@@ -59,7 +59,7 @@ Les règles et routes de ces trois fonctions sont décrites dans [specs/communit
 
 - Auth.js (`@auth/express`, intégration Express **expérimentale** en amont) + `@auth/prisma-adapter`, providers Credentials OTP, JWT HttpOnly et Google OAuth facultatif.
 - Inscriptions publiques par e-mail avec code OTP, mot de passe chiffré par scrypt et, pour les étudiants, filière et niveau issus du catalogue HEMIP. Les comptes des enseignants et du personnel restent sans privilèges jusqu’à l’approbation du Super Admin.
-- Codes cryptographiquement aléatoires à six chiffres, expiration de 180 s, usage unique, maximum 5 tentatives. Les empreintes HMAC sont stockées, jamais le code en clair. Les codes sont envoyés par Resend aux adresses autorisées par le parcours d’inscription ou de connexion.
+- Les codes à six chiffres sont générés, envoyés et vérifiés par Neon Auth (Better Auth, plugin Email OTP). HEMIP garde ses propres règles : seules les adresses préenregistrées ou autorisées reçoivent un code, avec limitation de débit. Un code accepté est mémorisé sous forme d’empreinte HMAC (jamais en clair) pour qu’il ne serve qu’une fois.
 - Limites partagées en base : 3 demandes par email et 10 par IP sur 15 minutes. Les réponses pour adresse inconnue restent génériques.
 - Les sessions et rôles sont revérifiés depuis Neon à la lecture; désactivation du compte ou modification de rôle rend la session invalide. Une session dure au maximum 7 jours après l’authentification pour tous les rôles; revenir à « Mon espace » pendant cette période réutilise la session sans redemander un OTP.
 - Endpoints: `POST /api/auth/signup`, `POST /api/auth/otp/request`, `POST /api/auth/password/otp`, `POST /api/auth/complete-registration`, `GET /api/auth/session`. Auth.js assure le contrôle CSRF de la callback OTP; Google SSO est activé avec `GOOGLE_CLIENT_ID` et `GOOGLE_CLIENT_SECRET`.
@@ -81,9 +81,11 @@ Le schéma intégré se trouve dans `prisma/schema.prisma`. Neon contenait déj�
 - Pour une autre base déjà remplie et correspondant au snapshot historique, vérifier d’abord le schéma, puis enregistrer le baseline une seule fois avec `npm exec -- prisma migrate resolve --applied 0000_neon_existing_baseline --schema=prisma/schema.prisma`, et appliquer les ajouts avec `npm run prisma:deploy`. Ne pas exécuter le SQL du baseline sur une base déjà remplie.
 - Pour une nouvelle base vide, `npm run prisma:deploy` applique le baseline puis l’intégration. Avant de viser une autre branche Neon, vérifier le projet et la branche, faire une sauvegarde et examiner le diff. `npm run prisma:migrate:dev` reste réservé au développement local.
 
-## Resend
+## Codes OTP (Neon Auth)
 
-`RESEND_API_KEY` reste côté serveur. `RESEND_FROM_EMAIL` doit utiliser une adresse sur un domaine vérifié dans Resend et autorisé à envoyer. Resend fournit les codes OTP d’inscription et de connexion; les adresses inconnues reçoivent une réponse générique.
+`NEON_AUTH_BASE_URL` est l’adresse Neon Auth de la branche (Console Neon > Auth). Les e-mails partent de l’expéditeur partagé de Neon (`auth@mail.myneon.app`), sans domaine à vérifier. Le site doit figurer dans les domaines de confiance Neon Auth. Pour la production à grande échelle, Neon recommande un fournisseur SMTP dédié (Neon > Auth > Settings > Email provider).
+
+`RESEND_API_KEY` et `RESEND_FROM_EMAIL` ne servent plus qu’aux rappels de paiement.
 
 ## Supabase Storage
 
@@ -101,8 +103,9 @@ Le schéma intégré se trouve dans `prisma/schema.prisma`. Neon contenait déj�
 | AUTH_SECRET | Oui | Secret Auth.js HEMIP de 32 caracteres minimum, independant des secrets de plateforme. |
 | `GOOGLE_CLIENT_ID` | Facultatif | Identifiant OAuth Google; avec le secret ci-dessous, active le bouton SSO. |
 | `GOOGLE_CLIENT_SECRET` | Facultatif | Secret OAuth Google, conservé uniquement côté serveur. |
-| `RESEND_API_KEY` | Oui pour envoyer les codes | Clé API Resend autorisée à envoyer des emails. |
-| `RESEND_FROM_EMAIL` | Oui pour envoyer les codes | Adresse expéditrice d’un domaine vérifié. |
+| `NEON_AUTH_BASE_URL` | Oui pour les codes OTP | URL Neon Auth (Better Auth) de la branche, en https. |
+| `RESEND_API_KEY` | Rappels de paiement | Clé API Resend autorisée à envoyer des emails. |
+| `RESEND_FROM_EMAIL` | Rappels de paiement | Adresse expéditrice d’un domaine vérifié. |
 | `SUPABASE_URL` | Pour stockage | URL du projet Supabase. |
 | `SUPABASE_SECRET_KEY` | Pour stockage | Clé secrète serveur `sb_secret_…` (ou clé historique service role). |
 | `SUPABASE_PRIVATE_BUCKET` | Pour stockage | Nom du bucket privé préalablement créé. |
