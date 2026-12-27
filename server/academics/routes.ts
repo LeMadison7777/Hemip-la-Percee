@@ -1,9 +1,9 @@
 import type { Express, Request, Response } from "express";
 import { Prisma } from "@prisma/client";
-import { getAuthenticatedHemipUser } from "../auth/routes";
-import { getProgramOptions } from "./programs";
-import { prisma } from "../prisma";
-import { getVapidPublicKey, notifyUsers } from "../notifications/web-push";
+import { getAuthenticatedHemipUser } from "../auth/routes.js";
+import { getProgramOptions } from "./programs.js";
+import { prisma } from "../prisma.js";
+import { getVapidPublicKey, notifyUsers } from "../notifications/web-push.js";
 
 const SCHEDULE_ROLES = ["academic_admin", "super_admin"];
 const EVALUATION_ROLES = ["evaluation_manager", "super_admin"];

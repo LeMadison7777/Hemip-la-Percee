@@ -1,5 +1,5 @@
 import { PrismaClient } from "@prisma/client";
-import { prismaRuntimeUrl } from "./prisma-url";
+import { prismaRuntimeUrl } from "./prisma-url.js";
 
 const globalForPrisma = globalThis as typeof globalThis & {
   hemipPrisma?: PrismaClient;

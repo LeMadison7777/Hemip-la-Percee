@@ -3,10 +3,10 @@ import { PrismaAdapter } from "@auth/prisma-adapter";
 import Credentials from "@auth/express/providers/credentials";
 import Google from "@auth/express/providers/google";
 import type { ExpressAuthConfig } from "@auth/express";
-import { prisma } from "../prisma";
-import { verifyPassword } from "./password";
-import { allowAuthRequest } from "./rate-limit";
-import { resolveAuthSecret } from "./secret";
+import { prisma } from "../prisma.js";
+import { verifyPassword } from "./password.js";
+import { allowAuthRequest } from "./rate-limit.js";
+import { resolveAuthSecret } from "./secret.js";
 import {
   constantTimeHashEquals,
   hashOtp,
@@ -14,7 +14,7 @@ import {
   isOtpFormat,
   normalizeEmail,
   OTP_MAX_ATTEMPTS,
-} from "./otp-core";
+} from "./otp-core.js";
 
 const SESSION_TTL_SECONDS = 7 * 24 * 60 * 60;
 const AUTH_SECRET = resolveAuthSecret();

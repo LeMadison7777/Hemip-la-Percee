@@ -1,9 +1,9 @@
 import type { Express, Request, Response } from "express";
 import { Prisma } from "@prisma/client";
-import { normalizeEmail } from "../auth/otp-core";
-import { getAuthenticatedHemipUser } from "../auth/routes";
-import { hashPassword } from "../auth/password";
-import { prisma } from "../prisma";
+import { normalizeEmail } from "../auth/otp-core.js";
+import { getAuthenticatedHemipUser } from "../auth/routes.js";
+import { hashPassword } from "../auth/password.js";
+import { prisma } from "../prisma.js";
 
 const DIRECT_ROLES = new Set(["teacher", "academic_admin", "evaluation_manager", "payment_manager", "super_admin"]);
 const ADMIN_STAFF_ROLES = new Set(["academic_admin", "evaluation_manager", "payment_manager"]);

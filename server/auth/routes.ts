@@ -2,8 +2,8 @@ import { randomUUID } from "node:crypto";
 import { Express, Request, Response } from "express";
 import { ExpressAuth, getSession } from "@auth/express";
 import { Resend } from "resend";
-import { prisma } from "../prisma";
-import { authConfig } from "./config";
+import { prisma } from "../prisma.js";
+import { authConfig } from "./config.js";
 import {
   createOtp,
   hashOtp,
@@ -11,11 +11,11 @@ import {
   normalizeEmail,
   otpExpiry,
   RATE_WINDOW_SECONDS,
-} from "./otp-core";
-import { resolveAuthSecret } from "./secret";
-import { hashPassword, verifyPassword } from "./password";
-import { allowAuthRequest } from "./rate-limit";
-import { getProgramOptions } from "../academics/programs";
+} from "./otp-core.js";
+import { resolveAuthSecret } from "./secret.js";
+import { hashPassword, verifyPassword } from "./password.js";
+import { allowAuthRequest } from "./rate-limit.js";
+import { getProgramOptions } from "../academics/programs.js";
 
 const GENERIC_REQUEST_MESSAGE = "Si cette adresse est préenregistrée par HEMIP, un code lui sera envoyé.";
 const ROLE_VALUES = new Set(["visitor", "student", "teacher", "payment_manager", "academic_admin", "evaluation_manager", "super_admin"]);

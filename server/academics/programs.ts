@@ -1,4 +1,4 @@
-import { prisma } from "../prisma";
+import { prisma } from "../prisma.js";
 
 // These codes are the HEMIP formations already shown in the public catalogue.
 const PUBLIC_PROGRAM_CODES = ["MRH", "GFC", "BFA", "CIT", "DAE", "LT", "EE", "MI", "AII", "GL", "RT", "GP", "GC", "RP", "ENR"];

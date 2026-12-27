@@ -1,5 +1,5 @@
 import webPush from "web-push";
-import { prisma } from "../prisma";
+import { prisma } from "../prisma.js";
 
 export function getVapidPublicKey(): string | null {
   const key = process.env.VAPID_PUBLIC_KEY?.trim();

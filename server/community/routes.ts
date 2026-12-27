@@ -1,9 +1,9 @@
 import { randomUUID } from "node:crypto";
 import type { Express, Request, Response } from "express";
 import { AnnouncementStatus, UserRole } from "@prisma/client";
-import { getAuthenticatedHemipUser } from "../auth/routes";
-import { prisma } from "../prisma";
-import { getVapidPublicKey, notifyAnnouncement } from "../notifications/web-push";
+import { getAuthenticatedHemipUser } from "../auth/routes.js";
+import { prisma } from "../prisma.js";
+import { getVapidPublicKey, notifyAnnouncement } from "../notifications/web-push.js";
 
 const PUSH_ENDPOINT_HOSTS = ["fcm.googleapis.com", "push.services.mozilla.com", "push.apple.com", "notify.windows.com"];
 

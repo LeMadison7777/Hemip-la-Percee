@@ -1,11 +1,11 @@
 import express, { type Express } from "express";
-import { registerAuthRoutes } from "./auth/routes";
-import { registerSupabaseStorageRoutes } from "./storage/routes";
-import { registerCommunityRoutes } from "./community/routes";
-import { registerAdminAccountRoutes } from "./admin/account-routes";
-import { registerAcademicRoutes } from "./academics/routes";
-import { registerFinanceRoutes } from "./admin/finance-routes";
-import { prisma } from "./prisma";
+import { registerAuthRoutes } from "./auth/routes.js";
+import { registerSupabaseStorageRoutes } from "./storage/routes.js";
+import { registerCommunityRoutes } from "./community/routes.js";
+import { registerAdminAccountRoutes } from "./admin/account-routes.js";
+import { registerAcademicRoutes } from "./academics/routes.js";
+import { registerFinanceRoutes } from "./admin/finance-routes.js";
+import { prisma } from "./prisma.js";
 
 /**
  * Builds the HTTP API only (no static files, no Vite, no listen).

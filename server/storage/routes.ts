@@ -2,8 +2,8 @@ import { randomUUID } from "node:crypto";
 import { Express, Request, Response } from "express";
 import multer from "multer";
 import { createClient } from "@supabase/supabase-js";
-import { prisma } from "../prisma";
-import { getAuthenticatedHemipUser } from "../auth/routes";
+import { prisma } from "../prisma.js";
+import { getAuthenticatedHemipUser } from "../auth/routes.js";
 
 const MAX_FILE_BYTES = 10 * 1024 * 1024;
 const upload = multer({ storage: multer.memoryStorage(), limits: { fileSize: MAX_FILE_BYTES, files: 1 } });

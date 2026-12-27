@@ -1,6 +1,6 @@
-import { prisma } from "../prisma";
-import { EMAIL_RATE_LIMIT, hashScope, IP_RATE_LIMIT, RATE_WINDOW_SECONDS } from "./otp-core";
-import { resolveAuthSecret } from "./secret";
+import { prisma } from "../prisma.js";
+import { EMAIL_RATE_LIMIT, hashScope, IP_RATE_LIMIT, RATE_WINDOW_SECONDS } from "./otp-core.js";
+import { resolveAuthSecret } from "./secret.js";
 
 async function bumpRateLimit(keyHash: string, limit: number, now: Date): Promise<boolean> {
   const resetBefore = new Date(now.getTime() - RATE_WINDOW_SECONDS * 1000);

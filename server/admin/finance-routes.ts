@@ -2,8 +2,8 @@ import type { Express, Request, Response } from "express";
 import { randomUUID } from "node:crypto";
 import { Prisma } from "@prisma/client";
 import { Resend } from "resend";
-import { getAuthenticatedHemipUser } from "../auth/routes";
-import { prisma } from "../prisma";
+import { getAuthenticatedHemipUser } from "../auth/routes.js";
+import { prisma } from "../prisma.js";
 
 const FINANCE_ROLES = ["payment_manager", "super_admin"];
 
