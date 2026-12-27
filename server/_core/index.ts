@@ -4,7 +4,6 @@ import { createServer } from "node:http";
 import net from "node:net";
 import { registerAuthRoutes } from "../auth/routes";
 import { registerSupabaseStorageRoutes } from "../storage/routes";
-import { registerPublicMediaRoutes } from "../media/routes";
 import { registerCommunityRoutes } from "../community/routes";
 import { registerAdminAccountRoutes } from "../admin/account-routes";
 import { registerAcademicRoutes } from "../academics/routes";
@@ -48,7 +47,6 @@ async function startServer(): Promise<void> {
   app.use(express.urlencoded({ limit: "1mb", extended: true }));
   registerAuthRoutes(app);
   registerSupabaseStorageRoutes(app);
-  registerPublicMediaRoutes(app);
   registerCommunityRoutes(app);
   registerAdminAccountRoutes(app);
   registerAcademicRoutes(app);
